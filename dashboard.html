@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network IDS Dashboard</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+        }
+
+        header {
+            padding: 24px;
+            background: #111827;
+            border-bottom: 1px solid #334155;
+        }
+
+        header h1 {
+            margin: 0 0 8px;
+        }
+
+        header p {
+            margin: 0;
+            color: #94a3b8;
+        }
+
+        .status {
+            margin-top: 10px;
+            color: #22c55e;
+            font-weight: bold;
+        }
+
+        main {
+            padding: 24px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            padding: 20px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+        }
+
+        .card h2 {
+            margin: 0;
+            font-size: 34px;
+        }
+
+        .card p {
+            color: #94a3b8;
+            margin-bottom: 0;
+        }
+
+        .panel {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 900px;
+        }
+
+        th,
+        td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+        }
+
+        th {
+            color: #94a3b8;
+        }
+
+        .high {
+            color: #f87171;
+            font-weight: bold;
+        }
+
+        .medium {
+            color: #fbbf24;
+            font-weight: bold;
+        }
+
+        .low {
+            color: #4ade80;
+            font-weight: bold;
+        }
+
+        .empty {
+            text-align: center;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Real-Time Network Intrusion Detection System</h1>
+        <p>Suricata + Python + SQLite + Flask</p>
+        <div class="status">● SYSTEM MONITORING</div>
+    </header>
+
+    <main>
+        <section class="cards">
+            <div class="card">
+                <h2 id="total">0</h2>
+                <p>Total Alerts</p>
+            </div>
+
+            <div class="card">
+                <h2 id="high">0</h2>
+                <p>High Severity</p>
+            </div>
+
+            <div class="card">
+                <h2 id="medium">0</h2>
+                <p>Medium Severity</p>
+            </div>
+
+            <div class="card">
+                <h2 id="low">0</h2>
+                <p>Low Severity</p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Recent Security Alerts</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Source</th>
+                        <th>Destination</th>
+                        <th>Protocol</th>
+                        <th>Category</th>
+                        <th>Signature</th>
+                        <th>Severity</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody id="alertTable">
+                    <tr>
+                        <td colspan="8" class="empty">Waiting for alerts...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        function severityClass(severity) {
+            if (severity === 1) return "high";
+            if (severity === 2) return "medium";
+            return "low";
+        }
+
+        function escapeHtml(value) {
+            const div = document.createElement("div");
+            div.textContent = value ?? "";
+            return div.innerHTML;
+        }
+
+        async function updateDashboard() {
+            try {
+                const [statsResponse, alertsResponse] = await Promise.all([
+                    fetch("/api/statistics"),
+                    fetch("/api/alerts")
+                ]);
+
+                const stats = await statsResponse.json();
+                const alerts = await alertsResponse.json();
+
+                document.getElementById("total").textContent = stats.total;
+                document.getElementById("high").textContent = stats.high;
+                document.getElementById("medium").textContent = stats.medium;
+                document.getElementById("low").textContent = stats.low;
+
+                const table = document.getElementById("alertTable");
+                table.innerHTML = "";
+
+                if (alerts.length === 0) {
+                    table.innerHTML =
+                        '<tr><td colspan="8" class="empty">No alerts yet.</td></tr>';
+                    return;
+                }
+
+                alerts.forEach(alert => {
+                    const row = document.createElement("tr");
+
+                    row.innerHTML = `
+                        <td>${escapeHtml(alert.timestamp)}</td>
+                        <td>${escapeHtml(alert.source_ip)}:${escapeHtml(String(alert.source_port))}</td>
+                        <td>${escapeHtml(alert.destination_ip)}:${escapeHtml(String(alert.destination_port))}</td>
+                        <td>${escapeHtml(alert.protocol)}</td>
+                        <td>${escapeHtml(alert.category)}</td>
+                        <td>${escapeHtml(alert.signature)}</td>
+                        <td class="${severityClass(alert.severity)}">${escapeHtml(String(alert.severity))}</td>
+                        <td>${escapeHtml(alert.action)}</td>
+                    `;
+
+                    table.appendChild(row);
+                });
+            } catch (error) {
+                console.error("Dashboard update failed:", error);
+            }
+        }
+
+        updateDashboard();
+        setInterval(updateDashboard, 5000);
+    </script>
+</body>
+</html>
